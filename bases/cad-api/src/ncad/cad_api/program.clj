@@ -1,5 +1,6 @@
 (ns ncad.cad-api.program
-  (:require [ncad.cad-api.groups :as groups]
+  (:require [ncad.cad-api.error :as error]
+            [ncad.cad-api.groups :as groups]
             [ncad.cad-api.statistics :as statistics]
             [ncad.cad-api.web-drawing :as web-drawing]
             [ncad.cad-drawing.interface :as drawing]
@@ -46,14 +47,22 @@
      :views (names :make-view) :groups (names :make-groups)
      :specifications (names :make-specification) :dashboards (names :make-dashboard)}))
 
-(defn load! [files directory]
-  (let [{:keys [update-scene] :as methods} (handler #(runtime/load-program files api))
+(defn load!
+  "Load a repository program and validate scene dispatch before preparing previews."
+  [files directory]
+  (let [{:keys [update-scene]
+         :as methods} (handler #(runtime/load-program files api))
+        _ (when update-scene
+            (doseq [kind [:initial :update]]
+              (when-not (get-method update-scene kind)
+                (error/fail! 422 :invalid-program
+                             (str "ncad.geometry/update-scene has no method for " kind
+                                  ". Define that method or provide a :default method.")))))
+        scene-handler (or update-scene (constantly {}))
         preview (fn []
-                  (let [export! (delay (geometry/mesh-exporter directory {:deflection 0.5 :angular-deflection 0.3}))]
-                    (assoc (geometry/open-preview!
-                            (fn [{:keys [kind] :as change}]
-                              (if-let [f (and update-scene (get-method update-scene kind))]
-                                (f change) {})))
+                  (let [export! (delay (geometry/mesh-exporter directory {:deflection 0.5
+                                                                          :angular-deflection 0.3}))]
+                    (assoc (geometry/open-preview! scene-handler)
                            :export! #(@export! %))))]
     (assoc methods :live (delay (preview)) :history (delay (preview)))))
 
