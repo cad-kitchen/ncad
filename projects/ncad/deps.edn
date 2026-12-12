@@ -1,0 +1,11 @@
+{:paths []
+ :deps {poly/runtime {:local/root "../../components/runtime"}
+        poly/cad-kernel {:local/root "../../components/cad-kernel"}
+        poly/cad-model {:local/root "../../components/cad-model"}
+        poly/cad-geometry {:local/root "../../components/cad-geometry"}
+        poly/cad-drawing {:local/root "../../components/cad-drawing"}
+        poly/cad-specification {:local/root "../../components/cad-specification"}
+        poly/cad-api {:local/root "../../bases/cad-api"}
+        org.clojure/clojure {:mvn/version "1.12.4"}}
+ :aliases {:serve {:jvm-opts ["--enable-native-access=ALL-UNNAMED"]
+                   :main-opts ["-m" "ncad.cad-api.core"]}}}

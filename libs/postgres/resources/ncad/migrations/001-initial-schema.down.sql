@@ -1,0 +1,11 @@
+DROP TABLE ncad_project_git;
+--;;
+DROP TABLE ncad_git_repositories;
+--;;
+DROP TABLE ncad_focus_boxes;
+--;;
+DROP TABLE ncad_views;
+--;;
+DROP TABLE ncad_project_settings;
+--;;
+DROP TABLE ncad_project_wal;

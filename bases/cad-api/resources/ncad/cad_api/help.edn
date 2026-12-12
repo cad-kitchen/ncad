@@ -1,0 +1,25 @@
+[{:id "projects"
+  :title "Projects and revisions"
+  :text "Each project owns an EDN document. Its keys, entities and metadata belong to the application. Creating a project starts revision 0 with an empty map. Read the current revision and EDN source together before editing."
+  :operations ["projects-post" "project-get" "tree-get"]}
+ {:id "commands"
+  :title "Editing the model"
+  :text "Send a pure Clojure function that takes the document and returns its new state. Set expectedRevision to the revision you read. If it is stale, read the document again before preparing the next edit. A transactionId lets you safely retry the same request after a lost response. PostgreSQL records committed edits for replay. A change to data or metadata advances the revision."
+  :example {:method "POST" :path "/api/projects/{id}/commands" :body {:source "(fn [doc] (assoc doc :height 200))" :expectedRevision 0 :transactionId "floor-height-1"}}
+  :operations ["commands-post" "commands-get" "timeline-get"]}
+ {:id "repositories"
+  :title "Connecting application code"
+  :text "Register a Git remote, branch and optional directory containing deps.edn. The :ncad/app alias names the entry namespace with :ns-default. The SCI runtime loads repository Clojure sources and the APIs supplied by nCAD. Each project can pin one repository commit. Sync fetches the branch head into the catalog. Attach the repository again to switch the project to that commit and rebuild its outputs while preserving the document."
+  :operations ["repositories-post" "sync-post" "attach-post"]}
+ {:id "geometry"
+  :title "Geometry and the viewer"
+  :text "A repository can implement ncad.geometry/update-scene to turn model changes into OCC bodies and instances. The server tessellates changed bodies. Read buildId and meshRevision from the project, fetch the scene manifest, then load the mesh files it references. Instances can share one mesh. A failed build can leave an older mesh available. Check build.failure and compare meshRevision with the document revision."
+  :operations ["project-get" "scene-get" "mesh-get" "history-get"]}
+ {:id "outputs"
+  :title "Drawings, specifications and statistics"
+  :text "Inspect build.capabilities for the names the repository provides. Its make-view methods build projections or sections, make-specification returns a table, and make-dashboard returns chart series. Request each output with the project revision and buildId. For a drawing from the timeline, send historical: true. Saved drawing views store their own settings and versions."
+  :operations ["views-get" "drawing-post" "specifications-post" "statistics-post"]}
+ {:id "access"
+  :title "HTTP access and errors"
+  :text "Send POST bodies as UTF-8 application/json. On the LAN, writes require Authorization: Bearer <token> and are disabled until the server has a write token. Read-only calculations such as drawings and specifications also use POST and can run without a write token. Errors contain error.code and error.message. For a 409, check the error code, current revision and attached build before retrying."
+  :operations ["status-get" "openapi-get" "help-get"]}]

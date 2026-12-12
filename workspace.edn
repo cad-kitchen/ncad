@@ -1,0 +1,7 @@
+{:top-namespace "ncad"
+ :interface-ns "interface"
+ :default-profile-name "default"
+ :compact-views #{}
+ :projects {"development" {:alias "dev"}
+            "ncad" {:alias "cad" :necessary ["cad-api" "cad-kernel" "cad-model" "cad-geometry"
+                                              "cad-drawing" "cad-specification" "runtime"]}}}

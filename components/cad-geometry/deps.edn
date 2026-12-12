@@ -1,0 +1,7 @@
+{:paths ["src"]
+ :deps {ncad/project {:local/root "../../libs/project"}
+        poly/cad-kernel {:local/root "../cad-kernel"}
+        ncad/diff {:local/root "../../libs/diff"}
+        org.clojure/data.json {:mvn/version "2.5.2"}}
+ :aliases {:test {:extra-paths ["test"]
+                  :extra-deps {poly/cad-model {:local/root "../cad-model"}}}}}

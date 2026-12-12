@@ -1,0 +1,25 @@
+# Keep the existing PostgreSQL volume and service identity after the move to the repository root.
+name: ncad-polylith
+
+services:
+  postgres:
+    image: ncad-postgres:dev
+    build:
+      context: .
+      dockerfile: Dockerfile.postgres
+    environment:
+      POSTGRES_DB: ncad
+      POSTGRES_USER: ncad
+      POSTGRES_PASSWORD: ${NCAD_WAL_PASSWORD:-ncad}
+    ports:
+      - "127.0.0.1:${NCAD_POSTGRES_PORT:-5544}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ncad", "-d", "ncad"]
+      interval: 1s
+      timeout: 2s
+      retries: 30
+
+volumes:
+  postgres-data:

@@ -1,0 +1,4 @@
+{:paths ["src" "resources"]
+ :deps {poly/cad-kernel {:local/root "../cad-kernel"}
+        poly/cad-geometry {:local/root "../cad-geometry"}}
+ :aliases {:test {:extra-paths ["test"]}}}

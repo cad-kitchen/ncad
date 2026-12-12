@@ -1,0 +1,6 @@
+name = "ncad-contracts"
+defaultTargets = ["NCad"]
+
+[[lean_lib]]
+name = "NCad"
+roots = ["NCad.Model", "NCad.Geometry", "NCad.Specification", "NCad.Drawing"]

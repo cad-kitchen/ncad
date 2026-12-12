@@ -1,0 +1,3 @@
+{:indent-line-comments? true
+ :remove-consecutive-blank-lines? false
+ :split-keypairs-over-multiple-lines? true}

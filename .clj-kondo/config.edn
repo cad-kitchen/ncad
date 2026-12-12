@@ -1,0 +1,4 @@
+{:output {:linter-name true}
+ :linters {:missing-protocol-method-arity {:level :warning}
+           :discouraged-var
+           {clojure.core/read-string {:message "Use clojure.edn/read-string for project data."}}}}

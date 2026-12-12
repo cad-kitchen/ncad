@@ -1,0 +1,27 @@
+# Editors and local settings
+.idea/
+.vscode/
+.calva/
+.lsp/
+.nrepl-port
+.claude/settings.local.json
+*.swp
+*.swo
+*~
+.DS_Store
+.env
+
+# Clojure, JavaCPP, OCCT and test tools
+.cpcache/
+.clj-kondo/*
+!.clj-kondo/config.edn
+.cache/
+target/
+*.profraw
+node_modules/
+
+# Local nCAD data and independent checkouts
+/.ncad/
+/dumps/
+/ncad-monolith
+/ncad-polylith-audit/
