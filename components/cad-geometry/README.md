@@ -4,14 +4,14 @@ Converts project snapshots into a 3D scene. The repository handler chooses which
 
 The first call to `update-scene` receives `{:kind :initial :after doc}`. Later calls receive `{:kind :update :before old-doc :after doc :edits [...]}`. The handler returns a map with optional `:bodies` and `:instances`. Each collection supports `:put` (a map keyed by string IDs) and `:remove` (a set of IDs). An empty map preserves the scene.
 
-The following initial scene handler runs in an SCI repository for the document `{:radius 5}`.
+An attached SCI program with geometry must handle both `:initial` and `:update`. The `:default` method below covers both for a document such as `{:radius 5}`.
 
 ```clojure
 (ns example.geometry
   (:require [ncad.geometry :as g]
             [ncad.kernel :as k]))
 
-(defmethod g/update-scene :initial [{:keys [after]}]
+(defmethod g/update-scene :default [{:keys [after]}]
   {:bodies {:put {"post" (k/make-entity
                           [:cylinder {:center [0 0 0] :normal [0 0 1]
                                       :radius (:radius after) :height 100}])}}

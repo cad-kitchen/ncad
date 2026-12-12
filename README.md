@@ -366,6 +366,8 @@ Method names are nonempty strings. A snapshot has the form `{:revision 3 :docume
 
 On the first build, the handler receives `{:kind :initial :after document}`. Subsequent builds receive `{:kind :update :before old :after new :edits [...]}`. It compares against the last successfully published scene, including when viewing history.
 
+An attached program that defines `ncad.geometry/update-scene` must handle both `:initial` and `:update`. A `:default` method can cover either case. When an edit leaves geometry unchanged, the handler can return an empty patch `{}`. Programs that only provide reports can omit `update-scene`.
+
 ### One body and two instances
 
 For the document `{:radius 5 :length 3000 :step 200}`, this example creates one bar and places it twice. Changing the spacing moves only the second instance. Changing the radius or length replaces the shared body.

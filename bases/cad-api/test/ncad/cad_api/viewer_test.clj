@@ -106,6 +106,64 @@
     (builds/attach! service project (select-keys repo [:repositoryId]))
     project))
 
+(deftest incomplete-scene-program-cannot-replace-a-working-build
+  (with-open [client (HttpClient/newHttpClient)]
+    (let [service (api/start! 0 (config))
+          call (http-client client service)]
+      (try
+        (let [project-id (:id (example! service))
+              url (str "/api/projects/" project-id)
+              build (get-in (call url) [:body :build])]
+          (is (= 2 (:meshRevision build)))
+          (doseq [[provided missing] [[:initial :update] [:update :initial]]]
+            (let [source (str/replace app-source "update-scene :default" (str "update-scene " provided))
+                  repo-name (name provided)
+                  registered (call "/api/repositories" {:name repo-name
+                                                        :gitSource (git-source! repo-name source)})
+                  attached (call (str url "/repository") (select-keys (:body registered) [:repositoryId]))]
+              (is (= 201 (:status registered)))
+              (is (= 422 (:status attached)) (str "Program implements only " provided))
+              (is (= "invalid-program" (get-in attached [:body :error :code])))
+              (is (str/includes? (get-in attached [:body :error :message] "") (str missing)))
+              (is (= (:buildId build) (get-in (call url) [:body :build :buildId]))))))
+        (finally (api/stop! service))))))
+
+(deftest incremental-scene-and-volume-match-a-fresh-build
+  (let [explicit-methods (str (str/replace app-source "update-scene :default" "update-scene :initial")
+                              "\n(defmethod g/update-scene :update [{:keys [before after] :as change}]
+                                  (if (= (:height before) (:height after))
+                                    {}
+                                    (g/update-scene (assoc change :kind :initial))))")
+        initial {:revision 1
+                 :document {:height 5}}
+        edited {:revision 3
+                :document {:height 10}}
+        labeled (-> edited (assoc :revision 4) (assoc-in [:document :label] "Cylinder"))]
+    (doseq [source [app-source explicit-methods]]
+      (let [files {"deps.edn" "{:paths [\"src\"] :aliases {:ncad/app {:ns-default example.core}}}"
+                   "src/example/core.clj" source}
+            render (fn [frames]
+                     (let [program (program/load! files *mesh-dir*)]
+                       (try
+                         (mapv (fn [frame]
+                                 (let [scene (program/invoke! program {:op :sync
+                                                                       :frame frame})
+                                       report (program/invoke! program {:op :specifications
+                                                                        :name "Volume"
+                                                                        :frame frame})]
+                                   {:revision (:revision scene)
+                                    :mesh (get-in scene [:bodies 0 :mesh])
+                                    :volume (get-in report [:table :cells 0 1])}))
+                               frames)
+                         (finally (program/close! program)))))
+            [before after renamed restored] (render [initial edited labeled initial])]
+        (is (= 3 (:revision after)))
+        (is (not= (:mesh before) (:mesh after)))
+        (is (< (abs (- (* 40 Math/PI) (:volume after))) 1e-9))
+        (is (= [after] (render [edited])))
+        (is (= (assoc after :revision 4) renamed))
+        (is (= before restored))))))
+
 (deftest pinned-git-attachment-is-atomic-and-recoverable
   (let [config (config)]
     (with-open [client (HttpClient/newHttpClient)]
