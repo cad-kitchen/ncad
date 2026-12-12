@@ -198,6 +198,47 @@
     (is (some #{[1.0 1.0]} (geom/curve-points curve 0.1)))
     (is (some #{[1.0 1.5]} (geom/curve-points (assoc curve :weights [1 3 1]) 0.1)))))
 
+(deftest circular-drawing-curves-meet-the-paper-tolerance
+  (let [chord-error (fn [radius [[ax ay] [bx by]]]
+                      (- radius (Math/hypot (* 0.5 (+ ax bx)) (* 0.5 (+ ay by)))))]
+    (doseq [radius [15 1000 5000]
+            scale [10 50]
+            curve [{:kind :circle
+                    :center [0 0]
+                    :radius radius}
+                   {:kind :arc
+                    :a [radius 0]
+                    :via [0 radius]
+                    :b [(- radius) 0]}]]
+      (let [tolerance (* 0.04 scale)
+            points (geom/curve-points curve tolerance)
+            error (apply max (map (partial chord-error radius) (partition 2 1 points)))]
+        (is (<= error tolerance) (str (:kind curve) ", radius " radius ", scale 1:" scale))))
+    (let [radius 1000
+          curve {:kind :circle
+                 :center [0 0]
+                 :radius radius}
+          [{:keys [segments complete-x? complete-y?]}]
+          (geom/clipped-edges [{:source {:body-id "circle"}
+                                :curve curve}] [radius radius] 0.4)]
+      (is (seq segments))
+      (is (false? complete-x?))
+      (is (false? complete-y?))
+      (is (every? #(<= (chord-error radius %) 0.4) segments))
+      (is (every? #(<= 0 % radius) (flatten segments)))
+      (is (= :curve-tolerance-unreachable
+             (try (geom/curve-points curve 1e-10)
+                  (catch clojure.lang.ExceptionInfo error (:code (ex-data error))))))
+      (is (= :invalid-curve-tolerance
+             (try (geom/curve-points curve 0)
+                  (catch clojure.lang.ExceptionInfo error (:code (ex-data error)))))))
+    (let [path (geom/path-points {:start [1 0 0]
+                                  :segments [{:via [0 1 0]
+                                              :to [-1 0 0]}]})]
+      (is (= [[1 0 0] [-1 0 0]] [(first path) (peek path)]))
+      (is (= 25 (count path)))
+      (is (= 65 (count (geom/circle-points [0 0 0] 1)))))))
+
 (deftest projects-all-targets-together-in-view-coordinates
   (with-open [rear (cylinder) box (box) front (k/transform box (placement 0 0 10))]
     (let [targets [{:source {:body-id "back"} :shape rear} {:source {:body-id "front"} :shape front}]

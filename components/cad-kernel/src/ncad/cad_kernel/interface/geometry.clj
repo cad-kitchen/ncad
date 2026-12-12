@@ -8,31 +8,59 @@
 (defn cross [[x y z] [a b c]]
   [(- (* y c) (* z b)) (- (* z a) (* x c)) (- (* x b) (* y a))])
 
+(defn- circular-segments [radius sweep baseline tolerance]
+  (if (nil? tolerance)
+    baseline
+    (let [tolerance (double tolerance)]
+      (when-not (and (pos? tolerance) (Double/isFinite tolerance))
+        (throw (ex-info "Curve tolerance must be positive and finite."
+                        {:status 422
+                         :code :invalid-curve-tolerance})))
+      ;; Sagitta = 2r sin(step/4)^2. Inverting this form avoids cancellation at small tolerances.
+      (let [step (* 4.0 (Math/asin (Math/sqrt (min 1.0 (* 0.5 (/ tolerance radius))))))
+            ;; Subdivide the previous chords so their sample points remain available for clipping.
+            segments (* baseline (max 1.0 (Math/ceil (/ sweep (* baseline step)))))]
+        (when (> segments 4096)
+          (throw (ex-info "Circular curve tolerance requires more than 4096 segments."
+                          {:status 422
+                           :code :curve-tolerance-unreachable})))
+        (int segments)))))
+
+(defn- arc-points [start via to tolerance]
+  (let [a (mapv double start)
+        via (mapv double via)
+        b (mapv double to)
+        u (sub via a) v (sub b a) n (cross u v) n2 (dot n n)
+        center (add a (mul (add (mul (cross v n) (dot u u))
+                                (mul (cross n u) (dot v v))) (/ 1.0 (* 2 n2))))
+        x (sub a center) y (cross (mul n (/ 1.0 (Math/sqrt n2))) x)
+        ;; The angle between the two successive chords is half the arc sweep.
+        sweep (* 2 (Math/atan2 (Math/sqrt n2) (dot u (sub b via))))
+        baseline (max 2 (int (Math/ceil (/ sweep (/ Math/PI 24)))))
+        samples (circular-segments (Math/sqrt (dot x x)) sweep baseline tolerance)]
+    (conj (mapv (fn [i]
+                  (let [t (* sweep (/ (double i) samples))]
+                    (add center (add (mul x (Math/cos t)) (mul y (Math/sin t))))))
+                (range 1 samples))
+          to)))
+
 (defn path-points
   "Sample the circular arcs of an XYZ path. Straight segments keep their endpoints."
   [{:keys [start segments]}]
   (reduce (fn [points {:keys [to via]}]
             (if via
-              (let [a (peek points)
-                    u (sub via a) v (sub to a) n (cross u v) n2 (dot n n)
-                    center (add a (mul (add (mul (cross v n) (dot u u))
-                                           (mul (cross n u) (dot v v))) (/ 1.0 (* 2 n2))))
-                    x (sub a center) y (cross (mul n (/ 1.0 (Math/sqrt n2))) x)
-                    ;; The angle between the two successive chords is half the arc sweep.
-                    sweep (* 2 (Math/atan2 (Math/sqrt n2) (dot u (sub to via))))
-                    samples (max 2 (int (Math/ceil (/ sweep (/ Math/PI 24)))))]
-                (into points (concat (for [i (range 1 samples)
-                                            :let [t (* sweep (/ (double i) samples))]]
-                                        (add center (add (mul x (Math/cos t)) (mul y (Math/sin t)))))
-                                      [to])))
+              (into points (arc-points (peek points) via to nil))
               (conj points to)))
           [start] segments))
 
-(defn circle-points [[x y z] radius]
+(defn- sample-circle [[x y z] radius samples]
   (mapv (fn [i]
-          (let [angle (* 2 Math/PI (/ i 64.0))]
+          (let [angle (* 2 Math/PI (/ (double i) samples))]
             [(+ x (* radius (Math/cos angle))) (+ y (* radius (Math/sin angle))) z]))
-        (range 65)))
+        (range (inc samples))))
+
+(defn circle-points [center radius]
+  (sample-circle center radius 64))
 
 (defn- midpoint [a b]
   (mapv #(* 0.5 (+ %1 %2)) a b))
@@ -62,9 +90,10 @@
 (defn curve-points [{:keys [kind a b via center radius] :as curve} tolerance]
   (case kind
     :line [a b]
-    :arc (mapv #(subvec % 0 2)
-               (path-points {:start (conj a 0) :segments [{:to (conj b 0) :via (conj via 0)}]}))
-    :circle (mapv #(subvec % 0 2) (circle-points (conj center 0) radius))
+    :arc (into [a] (map #(subvec % 0 2))
+               (arc-points (conj a 0) (conj via 0) (conj b 0) tolerance))
+    :circle (let [samples (circular-segments radius (* 2 Math/PI) 64 tolerance)]
+              (mapv #(subvec % 0 2) (sample-circle (conj center 0) radius samples)))
     :bezier (bezier-points curve tolerance)))
 
 (defn placement-matrix
