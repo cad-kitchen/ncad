@@ -26,3 +26,5 @@ For declarative geometry, `tree/make-entity` accepts a Hiccup form. The followin
 ```
 
 In `ncad.cad-kernel.interface.geometry`, `clipped-edges` takes a vector of edges, the viewport size `[width height]`, and an approximation tolerance. It returns visible line segments grouped by `:source`. The `:complete-x?` and `:complete-y?` flags indicate whether all approximated geometry for a source fits inside the window along each axis. [JVM operations](src/ncad/cad_kernel/interface.clj) · [Hiccup API](src/ncad/cad_kernel/interface/tree.clj) · [Coordinate operations](src/ncad/cad_kernel/interface/geometry.clj)
+
+Circular edges use the tolerance as a maximum chord error in model units. When a single circular edge needs more than 4096 segments, drawing generation reports `curve-tolerance-unreachable`.
