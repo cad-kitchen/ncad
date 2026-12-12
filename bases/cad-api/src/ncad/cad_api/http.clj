@@ -2,7 +2,6 @@
   (:require [clojure.data.json :as json]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.pprint :as pprint]
             [clojure.string :as str]
             [clojure.walk :as walk]
             [malli.core :as m]
@@ -143,12 +142,15 @@
     (response 200 (if (str/starts-with? media "text/") (str media "; charset=utf-8") media)
               (.readAllBytes stream))))
 
-(defn- with-source [{:keys [command] :as record}]
+(defn- with-source [{:keys [command]
+                     :as record}]
   (if-let [form (:form command)]
-    (assoc-in record [:command :formSource]
-              (if (string? form) form
-                  (binding [*print-meta* true]
-                    (pprint/write form :dispatch pprint/code-dispatch :stream nil))))
+    (assoc record :command
+           (if (string? form)
+             (assoc command :formSource form)
+             (-> command
+                 (dissoc :form)
+                 (assoc :formSource (document/edn-source form)))))
     record))
 
 (defn- project-settings [store {:keys [id settings-cache]}]
