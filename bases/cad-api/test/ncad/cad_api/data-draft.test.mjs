@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import {setImmediate as settle} from 'node:timers/promises';
 import {mountDataEditor} from '../../../resources/ncad/cad_api/web/data-draft.mjs';
 
-function workspace(t) {
+function workspace(t, {normalize = source => source} = {}) {
   const originals = new Map(['document', 'window', 'indexedDB', 'IDBKeyRange'].map(key => [key, globalThis[key]]));
   t.after(() => {
     for (const [key, value] of originals) globalThis[key] = value;
@@ -12,7 +12,11 @@ function workspace(t) {
   const read = key => rows.get(JSON.stringify(key));
   const write = (value, key) => rows.set(JSON.stringify(key), structuredClone(value));
   const store = {
-    get: key => ({result: read(key)}),
+    get(key) {
+      const req = {result: read(key)};
+      queueMicrotask(() => req.onsuccess?.());
+      return req;
+    },
     getAll: ({projectId}) => ({result: [...rows].filter(([key]) => {
       const parsed = JSON.parse(key);
       return Array.isArray(parsed) && parsed[0] === projectId;
@@ -24,7 +28,7 @@ function workspace(t) {
   globalThis.indexedDB = {open() {
     const req = {result: {transaction() {
       const tx = {objectStore: () => store};
-      queueMicrotask(() => tx.oncomplete());
+      queueMicrotask(() => queueMicrotask(() => tx.oncomplete()));
       return tx;
     }}};
     queueMicrotask(() => req.onsuccess());
@@ -44,7 +48,7 @@ function workspace(t) {
       projectId, url:'/tree',
       showError(_id, error) { if (error) assert.fail(error); },
       async request(_url, body) {
-        if (body) server = {source:body.source, revision:server.revision + 1};
+        if (body) server = {source:normalize(body.source), revision:server.revision + 1};
         return {json: async () => ({...server})};
       },
       async loadEditor() {
@@ -96,4 +100,29 @@ test('saved drafts can be selected and legacy drafts remain recoverable', async 
   assert.equal(editor.source.text, '{:legacy true}');
   await editor.save();
   assert.equal((await tab()).source.text, '{:new true}');
+});
+
+test('submitting a recovered draft consumes that version after server formatting', async t => {
+  const {tab, write} = workspace(t, {normalize: text => text + '\n'});
+  write({source:'{:legacy true}', revision:0}, 'slab');
+  const editor = await tab();
+  assert.equal(editor.source.text, '{:legacy true}');
+  await editor.save();
+
+  const reopened = await tab();
+  assert.equal(reopened.source.text, '{:legacy true}\n');
+  assert.equal(reopened.el('save-tree').disabled, true);
+});
+
+test('saving a recovered version preserves a newer edit in the original tab', async t => {
+  const {tab} = workspace(t);
+  const a = await tab();
+  a.source.input('{:v 1}');
+  await settle();
+  const recovering = await tab();
+  assert.equal(recovering.source.text, '{:v 1}');
+  a.source.input('{:v 2}');
+  await settle();
+  await recovering.save();
+  assert.equal((await tab()).source.text, '{:v 2}');
 });
