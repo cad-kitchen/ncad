@@ -8,6 +8,7 @@
             [ncad.cad-api.project-settings :as settings]
             [ncad.cad-api.projects :as projects]
             [ncad.cad-api.repositories :as repos]
+            [ncad.cad-geometry.interface :as geometry]
             [ncad.project :as model]
             [ncad.runtime.interface :as runtime])
   (:import [java.nio.file CopyOption FileVisitOption Files LinkOption Path StandardCopyOption]
@@ -67,10 +68,8 @@
       (try (with-open [r (io/reader file :encoding "UTF-8")]
              (let [{:strs [version revision bodies]} (json/read r :extra-data-fn json/on-extra-throw)]
                (when (and (= 1 version) (nat-int? revision) (<= revision latest) (vector? bodies)
-                          (every? (fn [{:strs [mesh]}]
-                                    (and (string? mesh) (re-matches #"meshes/[0-9a-f]{64}\.ncadmesh" mesh)
-                                         (.isFile (io/file directory mesh))))
-                                  bodies))
+                          (every? (partial geometry/cached-mesh-valid? directory)
+                                  (distinct (map #(get % "mesh") bodies))))
                  revision)))
            (catch Exception _ nil)))))
 

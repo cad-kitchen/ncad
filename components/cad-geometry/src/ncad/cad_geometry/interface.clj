@@ -51,6 +51,10 @@
   [directory options]
   (mesh/exporter directory options))
 
+(def cached-mesh-valid?
+  "Check that a cached mesh packet matches the content hash in its relative path."
+  mesh/cached-mesh-valid?)
+
 (comment
   ;; Evaluate the following forms in order in the dev REPL.
   (require '[ncad.cad-kernel.interface :as kernel])
