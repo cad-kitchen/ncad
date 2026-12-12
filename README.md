@@ -420,6 +420,8 @@ A missing `:before` indicates an addition. A missing `:after` indicates a remova
 
 The store replaces the manifest atomically after writing every packet for the revision. Changes to placement matrices reuse the previous binary files. Readers of earlier manifests can still fetch their packets.
 
+When exporting a rebuilt mesh, nCAD checks that an existing packet matches its content hash and atomically replaces a damaged packet. Recovery uses a saved manifest only when all referenced packets pass validation.
+
 ### Views, sections, and specifications
 
 `drawing/draw` calls the `make-view` method and returns its Hiccup tree. The caller selects the scene. `:expected-revision` guards against a revision change during the request.

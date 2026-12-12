@@ -5,11 +5,12 @@
             [ncad.cad-geometry.mesh-wire :as wire]
             [ncad.cad-geometry.scene :as scene]
             [ncad.cad-kernel.interface :as kernel])
-  (:import [java.lang AutoCloseable]
+  (:import [java.io IOException OutputStream]
+           [java.lang AutoCloseable]
            [java.nio.charset StandardCharsets]
            [java.nio.file CopyOption Files LinkOption OpenOption Path StandardCopyOption]
            [java.nio.file.attribute FileAttribute]
-           [java.security MessageDigest]
+           [java.security DigestInputStream MessageDigest]
            [java.util HexFormat]
            [java.util.concurrent Executors]))
 
@@ -29,14 +30,40 @@
              :instanceIds (mapv key group)}
       (some some? source-ids) (assoc :sourceInstanceIds source-ids))))
 
-(defn- write-mesh! [^Path directory {:keys [vertex-count triangle-count] :as mesh}]
+(def ^:private no-links (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))
+
+(defn- hash-file [^Path file]
+  (let [digest (MessageDigest/getInstance "SHA-256")]
+    (with-open [in (DigestInputStream. (Files/newInputStream file no-links) digest)
+                out (OutputStream/nullOutputStream)]
+      (.transferTo in out))
+    (.formatHex (HexFormat/of) (.digest digest))))
+
+(defn- matches-digest? [^Path file expected]
+  (try
+    (and (Files/isRegularFile file no-links)
+         (<= 32 (Files/size file) wire/max-packet-bytes)
+         (= expected (hash-file file)))
+    (catch IOException _ false)))
+
+(defn cached-mesh-valid?
+  "Check a cached packet path and verify that its contents match its name."
+  [directory mesh]
+  (boolean
+   (when-let [[_ digest] (and (string? mesh) (re-matches #"meshes/([a-f0-9]{64})\.ncadmesh" mesh))]
+     (matches-digest? (.toPath (io/file directory mesh)) digest))))
+
+(defn- write-mesh! [^Path directory {:keys [vertex-count triangle-count]
+                                     :as mesh}]
   (let [packet (wire/encode mesh)
-        digest (.digest (MessageDigest/getInstance "SHA-256") packet)
-        name (str (.formatHex (HexFormat/of) digest) ".ncadmesh")
+        digest (.formatHex (HexFormat/of) (.digest (MessageDigest/getInstance "SHA-256") packet))
+        name (str digest ".ncadmesh")
         file (.resolve directory name)]
-    (when-not (Files/exists file (make-array LinkOption 0))
+    (when-not (matches-digest? file digest)
       (atomic-write! file packet))
-    {:mesh (str "meshes/" name) :vertexCount vertex-count :triangleCount triangle-count}))
+    {:mesh (str "meshes/" name)
+     :vertexCount vertex-count
+     :triangleCount triangle-count}))
 
 (defn- capture! [scene previous copies]
   (scene/with-frame scene

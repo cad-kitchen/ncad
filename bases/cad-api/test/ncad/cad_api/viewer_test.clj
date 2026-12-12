@@ -893,15 +893,18 @@
                         (finally (api/stop! server)))
         file (io/file *mesh-dir* id build-id "scene.json")
         published (slurp file)
+        packet (io/file (.getParentFile file) (get-in (json/read-str published) ["bodies" 0 "mesh"]))
         url (str "/api/projects/" id)]
     (with-open [client (HttpClient/newHttpClient)]
-      (doseq [[source expected] [[published 2] [(str published "{}") nil] [nil nil] ["{" nil] ["{\"revision\":\"2\"}" nil]
+      (doseq [[source expected corrupt?] [[published 2] [published nil true]
+                                          [(str published "{}") nil] [nil nil] ["{" nil] ["{\"revision\":\"2\"}" nil]
                                  [(json/write-str {:version 1 :revision "2" :bodies []}) nil]
                                  [(json/write-str {:version 1 :revision 4 :bodies []}) nil]
                                  [(json/write-str {:version 1 :revision 2}) nil]
                                  [(json/write-str {:version 1 :revision 2 :bodies [{}]}) nil]
                                  [(json/write-str {:version 1 :revision 2 :bodies [{:mesh "invalid"}]}) nil]
                                  [(json/write-str {:version 1 :revision 2 :bodies [{:mesh (str "meshes/" (apply str (repeat 64 "a")) ".ncadmesh")}]}) nil]]]
+        (when corrupt? (spit packet ""))
         (if source (spit file source) (io/delete-file file true))
         (let [running (api/start! 0 config)
               get! (http-client client running)]

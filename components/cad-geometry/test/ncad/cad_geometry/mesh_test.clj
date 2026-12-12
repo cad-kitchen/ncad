@@ -3,13 +3,14 @@
             [clojure.java.io :as io]
             [clojure.test :refer [deftest is use-fixtures]]
             [ncad.cad-geometry.interface :as geometry]
+            [ncad.cad-geometry.mesh :as mesh]
             [ncad.cad-geometry.mesh-wire :as wire]
             [ncad.cad-kernel.interface :as kernel]
             [ncad.project :as model]
             [ncad.cad-model.test-postgres :as db])
-  (:import [java.io StringWriter]
+  (:import [java.io IOException StringWriter]
            [java.nio ByteBuffer ByteOrder]
-           [java.nio.file Files]
+           [java.nio.file Files OpenOption]
            [java.nio.file.attribute FileAttribute]))
 
 (use-fixtures :once db/with-postgres)
@@ -157,6 +158,29 @@
         (is (= manifest (export! scene)))
         (show! {:revision 0 :document {}})
         (is (= [] (:bodies (export! scene))))))))
+
+(deftest rebuilding-a-scene-repairs-corrupt-packets
+  (let [{:keys [scene show!]} (geometry/open-preview! update-scene)
+        rebuild #((geometry/mesh-exporter *directory* options) scene)]
+    (with-open [_ scene]
+      (show! {:revision 1
+              :document {:radii {"column" 2}
+                         :placements {"one" {:body-id "column"}}}})
+      (let [initial (rebuild)
+            mesh-path (-> initial :bodies first :mesh)
+            path (.toPath (io/file *directory* mesh-path))
+            original (Files/readAllBytes path)
+            modified (aclone original)]
+        (is (geometry/cached-mesh-valid? *directory* mesh-path))
+        (with-redefs-fn {#'mesh/hash-file (fn [_] (throw (IOException. "Packet was removed")))}
+          #(is (false? (geometry/cached-mesh-valid? *directory* mesh-path))))
+        (aset-byte modified (dec (alength modified))
+                   (unchecked-byte (bit-xor 1 (aget modified (dec (alength modified))))))
+        (doseq [damaged [(byte-array 0) modified]]
+          (Files/write path damaged (make-array OpenOption 0))
+          (is (= initial (rebuild)))
+          (is (java.util.Arrays/equals ^bytes original ^bytes (Files/readAllBytes path))
+              (str "Repair packet of " (alength damaged) " bytes")))))))
 
 (deftest a-prototype-without-instances-is-tessellated-on-first-placement
   (let [{:keys [scene show!]} (geometry/open-preview! update-scene)
