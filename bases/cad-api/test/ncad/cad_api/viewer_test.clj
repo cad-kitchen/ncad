@@ -322,6 +322,48 @@
               (is (= "asme" (get-in persisted [:settings :drawing :style]))))
             (finally (api/stop! restarted))))))))
 
+(deftest journal-round-trips-structured-edits-before-and-after-restart
+  (let [config (config)
+        document {:letter \x
+                  :limit ##Inf
+                  :unknown ##NaN
+                  :id 12
+                  "id" 24
+                  :tagged (with-meta [:slab] {:drawing/group :bottom})}]
+    (with-open [client (HttpClient/newHttpClient)]
+      (let [print-form (fn [form] (binding [*print-meta* true] (pr-str form)))
+            check-journal (fn [service endpoint command-id expected-source]
+                            (let [call (http-client client service)
+                                  page (call endpoint)
+                                  detail (call (str endpoint "?id=" command-id))
+                                  entry (first (get-in page [:body :commands]))]
+                              (is (= [200 200] (mapv :status [page detail])))
+                              (is (= command-id (:command-id entry)))
+                              (doseq [record [entry (:body detail)]]
+                                (is (not (contains? (:command record) :form)))
+                                (is (= expected-source
+                                       (some-> (get-in record [:command :formSource])
+                                               edn/read-string print-form))))))
+            service (api/start! 0 config)
+            [endpoint command-id expected-source]
+            (try
+              (let [call (http-client client service)
+                    project (projects/create! (:session service) {:name "EDN journal"})
+                    url (str "/api/projects/" (:id project))
+                    endpoint (str url "/commands")]
+                (is (= 200 (:status (call (str url "/tree")
+                                          {:source (document/edn-source document)
+                                           :revision 0}))))
+                (let [{:keys [command-id command]} (first (:commands (projects/history project nil)))
+                      expected-source (print-form (:form command))]
+                  (check-journal service endpoint command-id expected-source)
+                  [endpoint command-id expected-source]))
+              (finally (api/stop! service)))
+            restarted (api/start! 0 config)]
+        (try
+          (check-journal restarted endpoint command-id expected-source)
+          (finally (api/stop! restarted)))))))
+
 (deftest http-tree-functions-commit-against-the-latest-document
   (let [config (config)
         change {:source "(fn [doc] (update-in doc [:types 0 :thickness] + 20))"

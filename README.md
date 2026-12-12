@@ -132,6 +132,8 @@ WebGL, camera controls, CodeMirror, and Chart.js load on the screens that use th
 | `GET /api/projects/{id}/stream` | Stream SSE with `project` and `history` signal fields. Clients using the old format should read these fields directly in place of `JSON.parse(signals.snapshot)`. |
 | `GET /api/projects/{id}/timeline` | List model revisions with commands and timestamps |
 
+Read command source from `command.formSource` in journal pages and command details. Structured edits use EDN text there to preserve values and metadata. Clients that previously read structured edits from `command.form` should parse `command.formSource` as EDN.
+
 ### Project charts
 
 ```clojure

@@ -68,7 +68,7 @@
                    :body (object ["revision" "source"] {:revision natural :source string-schema})
                    :example {:revision 0 :source "{:height 200}"}}]}]
    :commands ["Projects"
-              {:get ["Read the command journal" "Read the latest page, an earlier page, or a single command with its source. Use at most one query parameter."
+              {:get ["Read the command journal" "Read the latest page, an earlier page, or a single command. Read its source from command.formSource. Structured edits are encoded as EDN text. Use at most one query parameter."
                      {:query [(query "before" natural "Return commands before this journal position.")
                               (query "id" uuid "Read one command by its ID.")]}]
                :post ["Apply a command" "Apply one Clojure function to the document. Returns revision and duplicate. Reuse transactionId when retrying the same edit."
