@@ -628,7 +628,7 @@ To use the standard Polylith test runner, build the kernel and run `clojure -M:p
 
 A project opens with one pane. Use **Split right** or **Split below** in its tab bar to open another tool. Each of the six tools can be visible once. Selecting an already visible tool swaps the two panes. Drag a divider or focus it and use the arrow keys to resize. The browser remembers the layout per project. The panes share the model revision and object selection.
 
-The Data editor keeps a local draft in IndexedDB. If another edit advances the revision, **Load latest revision** opens the server version and keeps the draft. **Apply saved draft to this revision** brings its text back for review. **Save** submits it with an expected revision.
+The Data editor keeps drafts in IndexedDB. Editing in different tabs creates independent drafts. If several drafts are available, use **Saved drafts** to choose which one to recover. If another edit advances the revision, **Load latest revision** opens the server version and keeps the draft. **Apply saved draft to this revision** brings its text back for review. **Save** submits it with an expected revision.
 
 ### Offline cache maintenance
 
