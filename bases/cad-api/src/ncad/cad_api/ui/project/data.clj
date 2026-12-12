@@ -12,6 +12,9 @@
       [:button {:type "button" :id "expand-tree" :disabled true} (t "Expand all")]]
      [:div.tools.tree-state
       [:span.read-only {:id "tree-revision" :role "status"}]
+      [:select {:id "saved-tree-drafts"
+                :aria-label (t "Saved drafts")
+                :hidden true}]
       [:button {:type "button" :id "load-latest-tree" :hidden true} (t "Load latest revision")]
       [:button {:type "button" :id "restore-tree-draft" :hidden true} (t "Apply saved draft to this revision")]
       [:button.primary {:type "submit" :id "save-tree" :disabled true} (t "Save data")]]]]])

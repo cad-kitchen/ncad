@@ -1,4 +1,4 @@
-import {t} from './i18n.mjs';
+import {locale, t} from './i18n.mjs';
 import {setStatus} from './loading.mjs';
 
 function openDrafts() {
@@ -19,19 +19,37 @@ async function access(db, mode, action) {
   });
 }
 
-export function mountDataEditor({projectId, url, request, showError}) {
-  const el = id => document.getElementById(id);
+async function savedDrafts(db, projectId) {
+  const [drafts, legacy] = await Promise.all([
+    access(db, 'readonly', store => store.getAll(IDBKeyRange.bound([projectId, ''], [projectId, '\uffff']))),
+    access(db, 'readonly', store => store.get(projectId))
+  ]);
+  if (legacy) drafts.push(legacy);
+  return drafts.sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
+}
+
+const draftDate = new Intl.DateTimeFormat(locale, {dateStyle:'short', timeStyle:'medium'});
+const draftKey = projectId => [projectId, crypto.getRandomValues(new Uint32Array(4)).join('-')];
+
+export function mountDataEditor({projectId, url, request, showError, loadEditor = () => import('./editor.mjs')}) {
+  const doc = document;
+  const el = id => doc.getElementById(id);
   const form = el('tree-form'), source = el('tree-source'), status = el('tree-revision');
   const reload = el('load-latest-tree'), restore = el('restore-tree-draft'), save = el('save-tree');
+  const picker = el('saved-tree-drafts');
+  let key = draftKey(projectId);
   let db, editor, latest, base, draft, backup, editing = false, writing = false, loading = false;
   let announced = -1, visible = false, storageFailed = false, flush, queued;
   let readDraft = true;
+  let candidates = [];
   function paint() {
     const conflict = editing && base < announced;
     save.disabled = writing || loading || !editing || conflict;
     reload.hidden = !conflict;
     reload.disabled = restore.disabled = writing || loading;
     restore.hidden = !backup || editing;
+    picker.hidden = candidates.length === 0 || (editing && candidates.length === 1);
+    picker.disabled = writing || loading;
     source.inert = writing || loading;
     const message = writing ? t('Saving…') : loading ? t('Loading data…')
       : conflict ? t('Draft based on revision {base}. Current revision: {current}.', {base, current:announced})
@@ -49,7 +67,8 @@ export function mountDataEditor({projectId, url, request, showError}) {
       const value = queued;
       queued = undefined;
       try {
-        await access(db, 'readwrite', store => value ? store.put(value, projectId) : store.delete(projectId));
+        await access(db, 'readwrite', store => value
+          ? store.put({...value, savedAt:Date.now()}, key) : store.delete(key));
         storageFailed = false;
       } catch {
         storageFailed = true;
@@ -66,6 +85,14 @@ export function mountDataEditor({projectId, url, request, showError}) {
     base = editing ? local.revision : value.revision;
     editor?.replaceSource(draft);
   }
+  function showDraftChoices(drafts, current) {
+    candidates = drafts.filter(saved => saved.source !== current.source);
+    const option = (label, value) => Object.assign(doc.createElement('option'), {textContent:label, value});
+    picker.replaceChildren(option(t('Open a saved draft'), ''), ...candidates.map((saved, index) =>
+      option(saved.savedAt
+        ? t('Revision {revision} · {time}', {revision:saved.revision, time:draftDate.format(saved.savedAt)})
+        : t('Revision {revision} · Recovered draft', saved), String(index))));
+  }
   async function load(showLatest = false) {
     if (loading || writing || !visible || (!showLatest && (editing || latest?.revision >= announced))) return;
     const requested = announced;
@@ -74,8 +101,8 @@ export function mountDataEditor({projectId, url, request, showError}) {
     try {
       if (!db) db = openDrafts();
       const [response, {mountEditor}, saved] = await Promise.all([
-        request(url), import('./editor.mjs'),
-        readDraft ? access(db, 'readonly', store => store.get(projectId)).catch(() => undefined) : undefined
+        request(url), loadEditor(),
+        readDraft || showLatest ? savedDrafts(db, projectId).catch(() => []) : undefined
       ]);
       const value = await response.json();
       readDraft = false;
@@ -83,7 +110,8 @@ export function mountDataEditor({projectId, url, request, showError}) {
         backup = {revision:base, source:draft};
         void persist(backup);
       }
-      showDocument(value, showLatest ? undefined : saved);
+      if (saved) showDraftChoices(saved, value);
+      showDocument(value, saved && !showLatest ? candidates[0] : undefined);
       if (!editor) {
         editor = mountEditor(source, draft, {label:t('Project tree in EDN'), editable:true, sections:true,
           onChange(text) {
@@ -105,6 +133,23 @@ export function mountDataEditor({projectId, url, request, showError}) {
     }
   }
   reload.onclick = () => void load(true);
+  picker.onchange = async () => {
+    const saved = candidates[picker.value];
+    picker.value = '';
+    if (!saved || writing || loading) return;
+    writing = true;
+    paint();
+    try {
+      if (editing) await persist({revision:base, source:draft});
+      else if (flush) await flush;
+      if (storageFailed) return;
+      key = draftKey(projectId);
+      showDocument(latest, saved);
+    } finally {
+      writing = false;
+      paint();
+    }
+  };
   restore.onclick = () => {
     if (!backup || !latest) return;
     // The user explicitly chose to apply this text on top of the revision just inspected.
@@ -123,10 +168,17 @@ export function mountDataEditor({projectId, url, request, showError}) {
     paint();
     showError('tree-error');
     try {
-      const response = await request(url, {source:draft, revision:base});
-      showDocument(await response.json());
-      backup = undefined;
-      await persist(null);
+      const submitted = draft;
+      const value = await (await request(url, {source:submitted, revision:base})).json();
+      if (draft === submitted) {
+        showDocument(value);
+        showDraftChoices(candidates.filter(saved => saved.source !== submitted), value);
+        backup = undefined;
+        await persist(null);
+      } else {
+        latest = value;
+        announced = Math.max(announced, value.revision);
+      }
     } catch (error) {
       if (error.code === 'revision-conflict') {
         // The stream may still be catching up with the server.
