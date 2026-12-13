@@ -14,6 +14,11 @@
 (def ^:private natural {:type "integer" :minimum 0})
 (def ^:private object-schema {:type "object"})
 (def ^:private nullable-object {:type ["object" "null"]})
+(def ^:private https-token-schema
+  {:type ["string" "null"]
+   :maxLength 2048
+   :writeOnly true
+   :description "A read-only GitHub token for this HTTPS repository. Send null or an empty string to use anonymous access."})
 
 (defn- object [required properties]
   (cond-> {:type "object" :properties properties}
@@ -85,12 +90,20 @@
    :repositories ["Repositories"
                   {:get ["List repositories" "Registered Git sources and the commit last synchronized for each."]
                    :post ["Register a Git repository" "Fetch the selected Git source and register its application directory."
-                          {:status "201" :body (object ["name" "gitSource"]
-                                                {:name string-schema :gitSource (object ["remote" "branch"] {:remote string-schema :branch string-schema :directory string-schema})})
-                           :example {:name "Floor application" :gitSource {:remote "https://github.com/example/floor.git" :branch "main"}}}]}]
+                          {:status "201"
+                           :body (object ["name" "gitSource"]
+                                         {:name string-schema
+                                          :gitSource (object ["remote" "branch"] {:remote string-schema
+                                                                                  :branch string-schema
+                                                                                  :directory string-schema})
+                                          :httpsToken https-token-schema})
+                           :example {:name "Floor application"
+                                     :gitSource {:remote "https://github.com/example/floor.git"
+                                                 :branch "main"}}}]}]
    :repository ["Repositories" {:get ["Read repository sources" "Repository metadata and application source files from the pinned commit."]}]
    :sync ["Repositories" {:post ["Sync from Git" "Fetch the branch head. Existing project attachments keep their pinned commits."
-                                 {:body (object [] {}) :example {}}]}]
+                                 {:body (object [] {:httpsToken (update https-token-schema :description str " Omit it to keep the saved token.")})
+                                  :example {}}]}]
    :attach ["Repositories" {:post ["Attach a repository" "Load one repository into the project. Supply commit to guard against a concurrent sync. Returns the new build and capabilities."
                                    {:body (object ["repositoryId"] {:repositoryId uuid :commit string-schema})}]}]
    :views ["Views and geometry"

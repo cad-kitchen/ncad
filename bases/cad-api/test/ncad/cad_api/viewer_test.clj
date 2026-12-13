@@ -106,6 +106,57 @@
     (builds/attach! service project (select-keys repo [:repositoryId]))
     project))
 
+(deftest github-https-token-is-private-and-replaceable
+  (with-open [client (HttpClient/newHttpClient)]
+    (let [service (api/start! 0 (config))
+          call (http-client client service)
+          source {:remote "https://github.com/example/private.git"
+                  :branch "main"}
+          expected-token (atom "old-test-token")
+          source-tokens (atom [])
+          commit (apply str (repeat 40 "a"))
+          register (fn [token] (call "/api/repositories" {:name "Private"
+                                                          :gitSource source
+                                                          :httpsToken token}))]
+      (try
+        (with-redefs [git/fetch! (fn [config input]
+                                   (let [source (git/validate config input)]
+                                     (when-not (= @expected-token (:https-token config))
+                                       (throw (ex-info "Could not read the Git branch." {:status 422
+                                                                                         :code :git-read-failed})))
+                                     (assoc source :commit commit)))
+                      git/files (fn [config _ _]
+                                  (swap! source-tokens conj (:https-token config))
+                                  {"deps.edn" "{}"})]
+          (is (= 422 (:status (register "bad-test-token"))))
+          (is (= "invalid-git-token-remote"
+                 (get-in (call "/api/repositories" {:name "Other host"
+                                                    :gitSource (assoc source :remote "https://gitlab.com/example/private.git")
+                                                    :httpsToken @expected-token})
+                         [:body :error :code])))
+          (is (= "invalid-git-token" (get-in (register "bad\ntest-token") [:body :error :code])))
+          (is (empty? (get-in (call "/api/repositories") [:body :repositories])))
+          (let [{:keys [status body]} (register @expected-token)
+                repo-url (str "/api/repositories/" (:repositoryId body))
+                sync-url (str repo-url "/sync")]
+            (is (= 201 status))
+            (when (= 201 status)
+              (is (= {:name "Private"
+                      :repositoryId (:repositoryId body)
+                      :git (assoc source :commit commit :directory "")}
+                     body))
+              (is (= [body] (get-in (call "/api/repositories") [:body :repositories])))
+              (is (= {"deps.edn" "{}"} (update-keys (get-in (call repo-url) [:body :sources]) name)))
+              (is (= "old-test-token" (peek @source-tokens)))
+              (is (= 422 (:status (call sync-url {:httpsToken "bad-test-token"}))))
+              (is (= 200 (:status (call sync-url {}))))
+              (reset! expected-token "new-test-token")
+              (is (= body (:body (call sync-url {:httpsToken @expected-token}))))
+              (is (= 200 (:status (call sync-url {}))))
+              (is (not (str/includes? (pr-str (call repo-url)) @expected-token)))
+              (is (= "new-test-token" (peek @source-tokens))))))
+        (finally (api/stop! service))))))
+
 (deftest incomplete-scene-program-cannot-replace-a-working-build
   (with-open [client (HttpClient/newHttpClient)]
     (let [service (api/start! 0 (config))
