@@ -7,6 +7,7 @@
            [java.nio ByteBuffer]
            [java.nio.charset CodingErrorAction StandardCharsets]
            [java.nio.file Files]
+           [java.util Base64]
            [java.util.concurrent Semaphore TimeUnit]))
 
 (def ^:private public-hosts #{"github.com" "gitlab.com" "bitbucket.org"})
@@ -31,7 +32,14 @@
                      (not (str/ends-with? % ".")))
                (str/split s #"/" -1))))
 
-(defn validate [{:keys [allowed-hosts allow-local? local-repository ssh-key known-hosts]} {:keys [remote branch directory]}]
+(defn github-https?
+  "Whether a remote is a GitHub HTTPS repository URL eligible for token authentication."
+  [remote]
+  (let [[_ repository] (when (string? remote)
+                         (re-matches #"https://(?i:github\.com)(?::443)?/[A-Za-z0-9-]+/([A-Za-z0-9_.-]+)/?" remote))]
+    (and (some? repository) (not (#{"." ".."} repository)))))
+
+(defn validate [{:keys [allowed-hosts allow-local? local-repository ssh-key known-hosts https-token]} {:keys [remote branch directory]}]
   (when-not (and (string? remote) (<= 1 (count remote) 1500))
     (fail! 422 :invalid-git-remote "Enter a Git repository URL."))
   (let [remote (str/trim remote)
@@ -56,6 +64,11 @@
       (fail! 422 :invalid-git-remote "Use an HTTPS or Git SSH URL on a configured Git host, without credentials in the URL."))
     (when (and (= "ssh" protocol) (not (and ssh-key known-hosts)))
       (fail! 422 :git-ssh-unconfigured "Set the server's Git SSH key and known_hosts before connecting an SSH source."))
+    (when (some? https-token)
+      (when-not (github-https? remote)
+        (fail! 422 :invalid-git-token-remote "Use a GitHub HTTPS repository URL with a token."))
+      (when-not (and (string? https-token) (re-matches #"[\x21-\x7e]{1,2048}" https-token))
+        (fail! 422 :invalid-git-token "Enter a valid GitHub access token.")))
     (when-not (and (string? branch) (<= (count branch) 200) (path-parts? branch))
       (fail! 422 :invalid-git-branch "Enter a valid branch name."))
     (when-not (or (nil? directory) (and (string? directory) (<= (count directory) 250)
@@ -66,7 +79,7 @@
 (defn- shell-quote [s]
   (str "'" (str/replace s "'" "'\"'\"'") "'"))
 
-(defn- git! [{:keys [allow-local? ssh-key known-hosts]} root output timeout max-output & args]
+(defn- git! [{:keys [allow-local? ssh-key known-hosts https-token https-remote]} root output timeout max-output & args]
   (let [command (into ["git" "-c" "core.hooksPath=/dev/null" "-c" "http.followRedirects=false"] args)
         builder (doto (ProcessBuilder. ^java.util.List command)
                   (.directory root)
@@ -82,6 +95,13 @@
                (when (and ssh-key known-hosts)
                  (str " -o IdentitiesOnly=yes -i " (shell-quote ssh-key)
                       " -o UserKnownHostsFile=" (shell-quote known-hosts)))))
+    (when (and https-token (= "fetch" (first args)))
+      (let [credentials (.getBytes (str "x-access-token:" https-token) StandardCharsets/UTF_8)
+            authorization (str "Authorization: Basic " (.encodeToString (Base64/getEncoder) credentials))]
+        ;; Scope the header to this repository and keep it in the child process environment.
+        (.putAll env {"GIT_CONFIG_COUNT" "1"
+                      "GIT_CONFIG_KEY_0" (str "http." https-remote ".extraHeader")
+                      "GIT_CONFIG_VALUE_0" authorization})))
     (let [process (try (.start builder)
                        (catch IOException _ (fail! 503 :git-unavailable "Git is not available on the server.")))]
       (try
@@ -122,8 +142,9 @@
       (finally (io/delete-file output true)))))
 
 (defn- pin! [config source revision]
-  (let [{:keys [remote branch] :as source} (validate config source)
-        config (assoc config :allow-local? (str/starts-with? remote "file:"))]
+  (let [{:keys [remote branch]
+         :as source} (validate config source)
+        config (assoc config :allow-local? (str/starts-with? remote "file:") :https-remote remote)]
     (when-not (.tryAcquire fetch-slots)
       (fail! 503 :git-busy "Git sync is busy. Try again shortly."))
     (try

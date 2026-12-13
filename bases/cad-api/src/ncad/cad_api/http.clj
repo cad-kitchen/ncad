@@ -388,7 +388,7 @@
 (defn- repository-page [{:keys [store query-string headers] :as request} image?]
   (let [id (id-param request :repo)
         repo (repos/repository store id)
-        config (:git-config store)
+        config (repos/git-config store repo)
         source (assoc (:git repo) :directory "")
         entries (git/entries config source)
         file (if (nil? query-string)
@@ -476,9 +476,10 @@
       ["/:repo" {:name :repository :get (fn [{:keys [store] :as request}]
                         (let [repo (repos/repository store (id-param request :repo))]
                           (json-response 200 (assoc repo :sources (repos/sources store repo)))))}]
-      ["/:repo/sync" {:name :sync :post (fn [{:keys [store] :as request}]
-                              (read-json! request)
-                              (json-response 200 (repos/sync-git! store (id-param request :repo))))}]]]))
+      ["/:repo/sync" {:name :sync
+                      :post (fn [{:keys [store]
+                                  :as request}]
+                              (json-response 200 (repos/sync-git! store (id-param request :repo) (read-json! request))))}]]]))
 
 (defn- asset [{:keys [request-method uri]}]
   (if-let [file (when (= :get request-method)

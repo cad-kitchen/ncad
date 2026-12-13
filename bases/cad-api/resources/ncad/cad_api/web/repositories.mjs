@@ -14,8 +14,8 @@ export async function mountRepositories({byId, request, showError}) {
       button.disabled = true;
       showError('repository-dialog-error');
       try {
-        const {name, ...gitSource} = Object.fromEntries(new FormData(form));
-        const repo = await (await request('/api/repositories', {name, gitSource})).json();
+        const {name, httpsToken, ...gitSource} = Object.fromEntries(new FormData(form));
+        const repo = await (await request('/api/repositories', {name, gitSource, httpsToken})).json();
         location.assign('/repositories/' + repo.repositoryId);
       } catch (error) {
         showError('repository-dialog-error', error.message);
@@ -27,19 +27,36 @@ export async function mountRepositories({byId, request, showError}) {
   }
 
   const id = repository.dataset.repositoryId, base = '/repositories/' + id;
-  const sync = byId('repository-sync');
-  sync.onclick = async () => {
-    sync.disabled = true;
-    showError('repository-error');
+  const syncButton = byId('repository-sync');
+  async function sync(body, button, errorId) {
+    button.disabled = true;
+    showError(errorId);
     try {
-      await request('/api/repositories/' + id + '/sync', {});
+      await request('/api/repositories/' + id + '/sync', body);
       location.assign(base);
     } catch (error) {
-      showError('repository-error', error.message);
+      showError(errorId, error.message);
     } finally {
-      sync.disabled = false;
+      button.disabled = false;
     }
-  };
+  }
+  syncButton.onclick = () => sync({}, syncButton, 'repository-error');
+
+  const tokenDialog = byId('repository-token-dialog');
+  if (tokenDialog) {
+    const form = byId('repository-token-form');
+    byId('change-repository-token').onclick = () => {
+      showError('repository-token-error');
+      tokenDialog.showModal();
+    };
+    byId('cancel-repository-token').onclick = () => tokenDialog.close();
+    tokenDialog.onclose = () => form.reset();
+    form.onsubmit = event => {
+      event.preventDefault();
+      const body = Object.fromEntries(new FormData(form));
+      void sync(body, form.querySelector('button[type="submit"]'), 'repository-token-error');
+    };
+  }
 
   let editor, pending;
   async function highlight() {

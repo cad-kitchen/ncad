@@ -25,16 +25,16 @@
   (let [ds (pg/datasource db/*postgres*)
         start (promise)
         migrate (fn [] @start (pg/migrate! ds))]
-    (is (= [[1 :pending]] (mapv (juxt :version :state) (pg/status ds))))
+    (is (= [[1 :pending] [2 :pending]] (mapv (juxt :version :state) (pg/status ds))))
     (is (empty? (tables ds)))
     (let [workers [(future (migrate)) (future (migrate))]]
       (deliver start true)
       (run! deref workers))
     (is (= initial-tables (tables ds)))
-    (is (= [[1 :applied]] (mapv (juxt :version :state) (pg/status ds))))
+    (is (= [[1 :applied] [2 :applied]] (mapv (juxt :version :state) (pg/status ds))))
     (let [rows #(jdbc/execute! ds ["SELECT id, applied FROM ncad_schema_history ORDER BY id"])
           before (rows)]
-      (is (= 1 (count before)))
+      (is (= 2 (count before)))
       (pg/migrate! ds)
       (is (= before (rows))))))
 
@@ -65,12 +65,12 @@
     ;; Force the final statement to fail after the other tables have been created.
     (jdbc/execute! ds ["CREATE TABLE ncad_project_git (marker text)"])
     (is (thrown? SQLException (pg/migrate! ds)))
-    (is (= [:pending] (mapv :state (pg/status ds))))
+    (is (= [:pending :pending] (mapv :state (pg/status ds))))
     (is (not (contains? (tables ds) "ncad_project_wal")))
     (jdbc/execute! ds ["DROP TABLE ncad_project_git"])
     (pg/migrate! ds)
     (is (= initial-tables (tables ds)))
-    (is (= [:applied] (mapv :state (pg/status ds))))))
+    (is (= [:applied :applied] (mapv :state (pg/status ds))))))
 
 (deftest postgres-environment-and-datasource
   (is (= (pg/env-config (System/getenv)) (pg/env-config)))
