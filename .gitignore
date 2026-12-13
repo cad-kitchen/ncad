@@ -19,6 +19,7 @@
 target/
 *.profraw
 node_modules/
+/bases/cad-api/resources/ncad/cad_api/web/vendor/
 
 # Local nCAD data and independent checkouts
 /.ncad/

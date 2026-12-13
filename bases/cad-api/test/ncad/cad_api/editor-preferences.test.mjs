@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {clojureLanguage, EditorState} from '../../../resources/ncad/cad_api/web/codemirror.mjs';
+import {clojureLanguage, EditorState} from '../../../resources/ncad/cad_api/web/vendor/codemirror.mjs';
 import {readEditorPreferences} from '../../../resources/ncad/cad_api/web/editor-preferences.mjs';
 import {sectionFoldRanges} from '../../../resources/ncad/cad_api/web/editor.mjs';
 

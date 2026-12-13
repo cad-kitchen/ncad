@@ -1,0 +1,31 @@
+{
+  "name": "ncad",
+  "private": true,
+  "scripts": {
+    "build": "node dev/build-web.mjs",
+    "pretest": "npm run build",
+    "test": "node --test bases/cad-api/test/ncad/cad_api/*.test.mjs"
+  },
+  "dependencies": {
+    "@codemirror/language": "6.12.4",
+    "@codemirror/legacy-modes": "6.5.2",
+    "@codemirror/search": "6.7.2",
+    "@codemirror/state": "6.7.2",
+    "@codemirror/view": "6.43.10",
+    "@lezer/highlight": "1.2.3",
+    "@nextjournal/lang-clojure": "1.0.0",
+    "chart.js": "4.5.1",
+    "codemirror": "6.0.2",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "c8": "11.0.0",
+    "esbuild": "0.28.2"
+  },
+  "overrides": {
+    "test-exclude": {
+      "glob": "14.0.6",
+      "minimatch": "11.0.13"
+    }
+  }
+}

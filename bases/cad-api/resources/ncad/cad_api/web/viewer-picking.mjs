@@ -1,28 +1,19 @@
+import {Ray, Vector3} from './vendor/three.mjs';
 import { dot, perspectiveWeight, projectPoint, viewPoint } from './viewer-camera.mjs';
 import { clipInterval, overlappingBounds } from './viewer-clip.mjs';
 
-function triangleDepth(points, a, b, c, origin, direction, limit, near, far) {
-  const ax = points[a], ay = points[a + 1], az = points[a + 2];
-  const ux = points[b] - ax, uy = points[b + 1] - ay, uz = points[b + 2] - az;
-  const vx = points[c] - ax, vy = points[c + 1] - ay, vz = points[c + 2] - az;
-  const [dx, dy, dz] = direction;
-  const px = dy * vz - dz * vy, py = dz * vx - dx * vz, pz = dx * vy - dy * vx;
-  const det = ux * px + uy * py + uz * pz;
-  if (Math.abs(det) < 1e-14) return limit;
-  const ox = origin[0] - ax, oy = origin[1] - ay, oz = origin[2] - az;
-  const u = (ox * px + oy * py + oz * pz) / det;
-  if (u < -1e-10 || u > 1 + 1e-10) return limit;
-  const qx = oy * uz - oz * uy, qy = oz * ux - ox * uz, qz = ox * uy - oy * ux;
-  const v = (dx * qx + dy * qy + dz * qz) / det;
-  if (v < -1e-10 || u + v > 1 + 1e-10) return limit;
-  const distance = (vx * qx + vy * qy + vz * qz) / det;
-  return distance >= near && distance <= far && distance < limit ? distance : limit;
-}
-
+// Intersect the original Float64 mesh so large world coordinates retain CAD precision.
 function hitDepth({positions, indices}, origin, direction, limit, near, far) {
+  const ray = new Ray(new Vector3(...origin), new Vector3(...direction));
+  const a = new Vector3(), b = new Vector3(), c = new Vector3(), point = new Vector3();
   for (let i = 0; i < indices.length; i += 3) {
-    limit = triangleDepth(positions, indices[i] * 3, indices[i + 1] * 3, indices[i + 2] * 3,
-      origin, direction, limit, near, far);
+    a.fromArray(positions, indices[i] * 3);
+    b.fromArray(positions, indices[i + 1] * 3);
+    c.fromArray(positions, indices[i + 2] * 3);
+    if (ray.intersectTriangle(a, b, c, false, point)) {
+      const distance = ray.origin.distanceTo(point);
+      if (distance >= near && distance <= far && distance < limit) limit = distance;
+    }
   }
   return limit;
 }

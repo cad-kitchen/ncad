@@ -4,7 +4,7 @@ import {
   basicSetup, clojure, clojureLanguage, EditorState, EditorView, foldEffect, foldInside,
   foldNodeProp, HighlightStyle, openSearchPanel, StreamLanguage, syntaxHighlighting,
   syntaxTree, tags, unfoldAll
-} from './codemirror.mjs';
+} from './vendor/codemirror.mjs';
 
 const theme = EditorView.theme({
   '&': {backgroundColor: 'var(--surface)', color: 'var(--ink)', fontSize: 'var(--editor-font-size, 13px)'},

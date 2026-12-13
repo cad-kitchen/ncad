@@ -33,16 +33,11 @@ export function orbitOffset(previous, next, offset, worldOrigin, pivot) {
 }
 
 export function projectionDepth(distance, minimum, maximum) {
-  if (!distance) {
-    const range = maximum - minimum;
-    return {front: maximum, back: minimum, clip: [-2 / range, (maximum + minimum) / range]};
-  }
+  if (!distance) return {front: maximum, back: minimum};
   const margin = distance * .0005;
   const near = Math.max(margin, distance - maximum);
   const far = Math.max(near + margin, distance - minimum);
-  const a = (far + near) / (far - near);
-  const b = 2 * far * near / ((far - near) * distance);
-  return {front: distance - near, back: distance - far, clip: [-a / distance, a - b]};
+  return {front: distance - near, back: distance - far};
 }
 
 export const perspectiveWeight = (distance, depth) => distance ? 1 - depth / distance : 1;

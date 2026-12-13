@@ -49,6 +49,7 @@
         json-file (io/file report "native.json")
         llvm (if (.startsWith (Loader/getPlatform) "macosx") ["xcrun"] [])]
     (try
+      (run-command! ["make" "web"])
       (run-command! ["clojure" "-M:build" "--coverage"])
       ;; Cloverage exits with -3 (253) when tests pass but coverage misses the threshold.
       (let [coverage-exit (run-command! (cond-> ["clojure" agent "-M:dev:coverage"]
@@ -71,11 +72,10 @@
                        "report" jacoco "--classfiles" (io/file classes "ncad/kernel")
                        "--sourcefiles" (io/file root "java") "--html" (io/file report "java")
                        "--xml" (io/file report "java.xml")])
-        (run-command! ["npm" "--prefix" "dev" "ci" "--ignore-scripts" "--no-audit" "--no-fund"])
         (let [web "bases/cad-api/resources/ncad/cad_api/web"
               tests (sort (filter #(.endsWith (.getName %) ".test.mjs") (file-seq (io/file "bases/cad-api/test"))))]
-          (run-command! (concat ["node" "dev/node_modules/c8/bin/c8.js" "--all" "--src" web
-                                 "--include" (str web "/**/*.mjs") "--exclude" "**/codemirror.mjs"
+          (run-command! (concat ["node" "node_modules/c8/bin/c8.js" "--all" "--src" web
+                                 "--include" (str web "/**/*.mjs") "--exclude" "**/vendor/**"
                                  "--reporter" "html" "--reporter" "text-summary" "--report-dir" (io/file report "javascript")
                                  "node" "--test"] tests)))
         (when-not (zero? coverage-exit)

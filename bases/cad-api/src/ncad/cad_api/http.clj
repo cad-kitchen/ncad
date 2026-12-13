@@ -48,10 +48,10 @@
    "/fonts/geist-semibold.ttf" ["fonts/geist-semibold.ttf" "font/ttf"]
    "/app.mjs" ["app.mjs" "text/javascript"]
    "/datastar.js" ["datastar.js" "text/javascript"]
-   "/chart.umd.min.js" ["chart.umd.min.js" "text/javascript"]
-   "/chart-LICENSE.txt" ["chart-LICENSE.txt" "text/plain"]
+   "/chart-LICENSE.txt" ["vendor/chart-LICENSE.txt" "text/plain"]
    "/datastar-LICENSE.txt" ["datastar-LICENSE.txt" "text/plain"]
-   "/codemirror-LICENSE.txt" ["codemirror-LICENSE.txt" "text/plain"]
+   "/codemirror-LICENSE.txt" ["vendor/codemirror-LICENSE.txt" "text/plain"]
+   "/three-LICENSE.txt" ["vendor/three-LICENSE.txt" "text/plain"]
    "/workspace.css" ["workspace.css" "text/css"]})
 
 (def ^:private drawing-font-assets
@@ -59,8 +59,35 @@
         (vals drawing/font-files)))
 
 (def ^:private modules
-  #{"project-panes.mjs" "data-draft.mjs" "system.mjs" "project.mjs" "repositories.mjs" "journal.mjs" "i18n.mjs" "loading.mjs" "workspace.mjs" "scene-views.mjs" "scene-focus.mjs" "groups.mjs" "views.mjs" "view-region.mjs" "view-cube.mjs" "viewer.mjs" "viewer-camera.mjs" "viewer-clip.mjs" "viewer-picking.mjs" "mesh-client.mjs"
-    "drawing-viewer.mjs" "specifications.mjs" "statistics.mjs" "editor.mjs" "editor-preferences.mjs" "codemirror.mjs"})
+  #{"data-draft.mjs"
+    "drawing-viewer.mjs"
+    "editor-preferences.mjs"
+    "editor.mjs"
+    "groups.mjs"
+    "i18n.mjs"
+    "journal.mjs"
+    "loading.mjs"
+    "mesh-client.mjs"
+    "project-panes.mjs"
+    "project.mjs"
+    "repositories.mjs"
+    "scene-focus.mjs"
+    "scene-views.mjs"
+    "specifications.mjs"
+    "statistics.mjs"
+    "system.mjs"
+    "vendor/chart.mjs"
+    "vendor/codemirror.mjs"
+    "vendor/three.mjs"
+    "view-cube.mjs"
+    "view-region.mjs"
+    "viewer-camera.mjs"
+    "viewer-clip.mjs"
+    "viewer-picking.mjs"
+    "viewer-scene.mjs"
+    "viewer.mjs"
+    "views.mjs"
+    "workspace.mjs"})
 
 (defn- utf8 ^bytes [^String text] (.getBytes text StandardCharsets/UTF_8))
 (defn- response [status media body]
