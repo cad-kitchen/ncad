@@ -1,10 +1,12 @@
 PORT ?= 8097
 
-.PHONY: help install build dev test lint verify package
+.PHONY: help install web kernel build dev test lint verify package
 
 help:
 	@echo "make install   Build OCCT in .cache (skip when using an external OCC_PREFIX)"
-	@echo "make build     Compile the Java and JNI kernel"
+	@echo "make web       Bundle the browser libraries from the npm lockfile"
+	@echo "make kernel    Build the Java/JNI kernel"
+	@echo "make build     Build the browser libraries and Java/JNI kernel"
 	@echo "make dev       Start PostgreSQL, the HTTP server and nREPL (PORT=$(PORT))"
 	@echo "make test      Check Polylith and run Clojure and JavaScript tests"
 	@echo "make lint      Index dependencies and lint Clojure sources"
@@ -14,17 +16,26 @@ help:
 install:
 	./scripts/install-occ.sh
 
-build:
+node_modules/.ncad-deps: package.json package-lock.json
+	npm ci --ignore-scripts --no-audit --no-fund
+	touch $@
+
+web: node_modules/.ncad-deps
+	npm run build
+
+kernel:
 	clojure -M:build
+
+build: web kernel
 
 dev: build
 	@if [ -z "$$NCAD_WAL_JDBC_URL" ]; then docker compose up -d --wait --no-recreate postgres; fi
 	clojure -M:dev:repl $(PORT)
 
-test: build
+test: kernel node_modules/.ncad-deps
 	clojure -M:poly check
 	clojure -M:dev:test
-	node --test bases/cad-api/test/ncad/cad_api/*.test.mjs
+	npm test
 
 lint:
 	@classpath="$$(clojure -Spath -M:dev:test)" && \
@@ -34,5 +45,5 @@ lint:
 verify:
 	clojure -M:verify
 
-package: build
+package: kernel
 	clojure -T:package uber

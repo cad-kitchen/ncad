@@ -4,18 +4,20 @@ nCAD is a programmable CAD system built with Clojure and Open CASCADE. Edit proj
 
 ## Quick start
 
-Run the commands below from the repository root. You need JDK 21 or later, the Clojure CLI, Docker with Compose, and Git. Building OCCT also requires Bash, curl, CMake, Ninja, and a C++17 compiler.
+Run the commands below from the repository root. You need Make, JDK 21 or later, the Clojure CLI, Node.js 20 or 22+ with npm, Docker with Compose, and Git. Building OCCT also requires Bash, curl, CMake, Ninja, and a C++17 compiler.
 
 ```sh
 make install
 make dev
 ```
 
-The first command downloads and builds OCCT 8.0.1 in `.cache`. If OCCT is already installed, set `OCC_PREFIX` and skip that step. The second command builds JNI, starts PostgreSQL, and starts the HTTP and nREPL servers. Open the [dashboard](http://127.0.0.1:8097/). Use `make dev PORT=8098` to choose another port. If you set `NCAD_WAL_JDBC_URL`, the server uses that database and Compose is skipped.
+The first command downloads and builds OCCT 8.0.1 in `.cache`. If OCCT is already installed, set `OCC_PREFIX` and skip that step. The second command bundles the browser libraries, builds JNI, starts PostgreSQL, and starts the HTTP and nREPL servers. Open the [dashboard](http://127.0.0.1:8097/). Use `make dev PORT=8098` to choose another port. If you set `NCAD_WAL_JDBC_URL`, the server uses that database and Compose is skipped.
 
 | Command | Purpose |
 | --- | --- |
-| `make build` | Build the Java code and native JNI library |
+| `make web` | Install the locked npm dependencies and bundle browser libraries |
+| `make kernel` | Build the Java code and native JNI library |
+| `make build` | Build both the browser libraries and the kernel |
 | `make test` | Build the kernel, check the Polylith workspace, and run Clojure and JavaScript tests. Requires Docker and Node.js 20 or 22+. |
 | `make lint` | Populate the clj-kondo cache and lint the Clojure code |
 | `make verify` | Run the [full verification suite with coverage](#verification) |
@@ -45,11 +47,11 @@ The first two commands build the JNI library and run the tests. The last opens a
 
 Existing installations use the Compose project name `ncad-polylith` and the volume `ncad-polylith_postgres-data`. When moving the workspace, keep `.ncad/` at the repository root or set `NCAD_GIT_DIR` and `NCAD_MESH_DIR` to the previous paths. Use the same database settings and `NCAD_WAL_WORKSPACE` to reconnect to existing data.
 
-To start the service manually, run these Compose and Clojure CLI commands.
+To start the service manually, run these commands.
 
 ```sh
 docker compose up -d --build --wait postgres
-clojure -M:build
+make build
 clojure -M:dev:repl 8097
 ```
 
@@ -102,7 +104,9 @@ Shared navigation lives in `ui/layout.clj`, reusable elements in `ui/components.
 
 The browser subscribes to `GET /ui/projects/{id}/stream`. Datastar uses `patch-elements` to update the attached repository name and error message. `patch-signals` carries the build status, revision, settings, and journal position. The client fetches new journal rows using that position and keeps open rows intact. Expanding a row loads the source function and event. Opening a settings dialog fetches its forms. The server renders the specification table for the selected revision, and the browser maintains the instance selection.
 
-WebGL, camera controls, CodeMirror, and Chart.js load on the screens that use them. Their DOM nodes persist through model updates. The editor keeps a draft of unsaved changes.
+Three.js renders 3D models with WebGL 2. Instances share prototype geometry. nCAD handles saved views, navigation, focus regions and picking in model coordinates. The 2D drawing viewer has its own rendering path. CodeMirror and Chart.js load on the screens that use them. Their DOM nodes persist through model updates. The editor keeps a draft of unsaved changes.
+
+Run `make web` after changing the npm dependencies or bundle entry points. It uses `npm ci` when the lockfile or package manifest changes. esbuild writes Three.js, CodeMirror and Chart.js to the ignored `bases/cad-api/resources/ncad/cad_api/web/vendor/` directory. The server serves these modules and the pinned Datastar script locally. Edits to nCAD's own browser modules only require a page refresh during development. For JavaScript tests alone, run `npm ci` once and then `npm test`.
 
 ### HTTP API
 
@@ -201,11 +205,10 @@ For each schema change, add a pair of SQL files such as `002-add-view-index.up.s
 
 ### Build and run the uberjar
 
-Build JNI and the uberjar on the target OS and architecture. Headless OpenJDK on Ubuntu needs `libharfbuzz0b`, `libfontconfig1`, and `fonts-dejavu-core` to measure text. The JAR includes Geist Mono for drawings. On Linux, if the OCCT shared libraries live outside the installation used to build JNI, set `LD_LIBRARY_PATH` to their directory.
+Build JNI and the uberjar on the target OS and architecture. Headless OpenJDK on Ubuntu needs `libharfbuzz0b`, `libfontconfig1`, and `fonts-dejavu-core` to measure text. The JAR includes the browser libraries and Geist Mono for drawings. Node.js and npm are only needed at build time. On Linux, if the OCCT shared libraries live outside the installation used to build JNI, set `LD_LIBRARY_PATH` to their directory.
 
 ```sh
-clojure -M:build
-clojure -T:package uber
+make package
 java --enable-native-access=ALL-UNNAMED -jar target/ncad.jar 8097
 ```
 

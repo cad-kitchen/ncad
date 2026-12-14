@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {clojureLanguage} from '../../../resources/ncad/cad_api/web/codemirror.mjs';
+import {clojureLanguage} from '../../../resources/ncad/cad_api/web/vendor/codemirror.mjs';
 import {formatCommandSource} from '../../../resources/ncad/cad_api/web/editor.mjs';
 
 function tokens(source) {

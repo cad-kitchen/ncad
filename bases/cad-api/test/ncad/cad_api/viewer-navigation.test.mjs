@@ -3,6 +3,8 @@ import test from 'node:test';
 import { orbitOffset, orientationPath, panForZoom, pointAtDepth, projectPoint, projectionDepth,
   screenRay, viewAxes, viewPoint } from '../../../resources/ncad/cad_api/web/viewer-camera.mjs';
 import { pickSurface } from '../../../resources/ncad/cad_api/web/viewer-picking.mjs';
+import { cameraForFrame } from '../../../resources/ncad/cad_api/web/viewer-scene.mjs';
+import { Vector3 } from '../../../resources/ncad/cad_api/web/vendor/three.mjs';
 
 const close = (actual, expected) => {
   assert.equal(actual.length, expected.length);
@@ -67,11 +69,10 @@ for (const distance of [0, 350]) {
     const end = ray.origin.map((value, axis) => value + ray.direction[axis] * ray.length);
     close(projectPoint(camera, ray.origin), pixel);
     close(projectPoint(camera, end), pixel);
-    const [scale, bias] = camera.clip;
+    const projection = cameraForFrame(camera);
     for (const [point, ndc] of [[ray.origin, -1], [end, 1]]) {
-      const depth = viewPoint(camera, point)[2];
-      const w = distance ? 1 - depth / distance : 1;
-      close([(depth * scale + bias) / w], [ndc]);
+      const position = new Vector3(...point).sub(new Vector3(...camera.origin));
+      close([position.project(projection).z], [ndc]);
     }
   });
 }

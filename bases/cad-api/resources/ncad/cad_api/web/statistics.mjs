@@ -32,7 +32,7 @@ function dataTable({labels, series, unit}) {
   return details;
 }
 
-function chartCard(root, spec) {
+function chartCard(root, spec, Chart) {
   const {type, title, labels, series, unit} = spec;
   const circular = type === 'pie' || type === 'doughnut';
   const card = element('section');
@@ -57,7 +57,7 @@ function chartCard(root, spec) {
     borderWidth: type === 'line' ? 2 : circular ? 1 : 0,
     maxBarThickness: 40
   }));
-  return new globalThis.Chart(canvas, {
+  return new Chart(canvas, {
     type: type === 'grouped-bar' ? 'bar' : type,
     data: {labels, datasets},
     options: {locale,
@@ -95,11 +95,11 @@ export function createStatisticsPanel() {
         body: JSON.stringify(body), signal});
       const result = await response.json();
       if (!response.ok) throw Error(result.error?.message || t('Could not calculate statistics.'));
-      if (result.charts.length) await import('./chart.umd.min.js');
+      const Chart = result.charts.length ? (await import('./vendor/chart.mjs')).default : null;
       if (signal.aborted) return;
       if (result.buildId !== body.buildId || result.revision !== body.revision) throw Error(t('The model revision changed.'));
       for (const spec of result.charts) {
-        const chart = chartCard(root, spec);
+        const chart = chartCard(root, spec, Chart);
         if (chart) charts.push(chart);
       }
       setStatus(status, t('Revision {revision}', {revision: result.revision}) + (result.charts.length ? '' : t(' · No charts for this revision.')));
